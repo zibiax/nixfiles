@@ -1,10 +1,11 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 
 {
-  networking.hostName = "nix-mac";
+  networking.hostName = lib.mkDefault "nix-mac";
+  # Set once at install; see `darwin-rebuild changelog` before changing.
+  system.stateVersion = 6;
   time.timeZone = "Europe/Stockholm";
 
-  services.nix-daemon.enable = true;
   programs.zsh.enable = true;
 
   nix.settings = {

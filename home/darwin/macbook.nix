@@ -6,10 +6,9 @@
     jq
     wget
     aerospace
-    helium
-    ghostty
-    awk
-    nvim
+    ghostty-bin
+    gawk
+    neovim
     sketchybar
   ];
 

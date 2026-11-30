@@ -1,7 +1,12 @@
-{ config, pkgs, ... }:
+{ config, pkgs, user, ... }:
 
 {
   networking.hostName = "nix-macbook";
+
+  # system.defaults and homebrew apply to this user.
+  system.primaryUser = user;
+  # home-manager needs the user's home directory.
+  users.users.${user}.home = "/Users/${user}";
 
   system.defaults = {
     NSGlobalDomain = {
@@ -15,8 +20,8 @@
     };
   };
 
-  security.pam.enableSudoTouchIdAuth = true;
-  services.activationScripts.setDarkMode.text = ''
+  security.pam.services.sudo_local.touchIdAuth = true;
+  system.activationScripts.postActivation.text = ''
     /usr/bin/osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
   '';
 
@@ -27,10 +32,10 @@
       cleanup = "zap";
     };
     brews = [ "mas" ];
-    taps = [ "homebrew/cask" ];
     casks = [
       "rectangle"
       "raycast"
+      "helium-browser" # the helium flake only packages Linux
     ];
   };
 

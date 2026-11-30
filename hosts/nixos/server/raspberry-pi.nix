@@ -1,19 +1,23 @@
-{ lib, pkgs, inputs, ... }:
+{ lib, pkgs, inputs, modulesPath, ... }:
 
 {
   imports = [
     inputs.nixos-hardware.nixosModules.raspberry-pi-4
+    # Defines sdImage and the SD card's root filesystem (label NIXOS_SD).
+    "${modulesPath}/installer/sd-card/sd-image-aarch64.nix"
   ];
 
   networking.hostName = "nix-pi";
 
   boot.loader.grub.enable = false;
-  boot.loader.genericExtlinuxCompatible.enable = true;
+  boot.loader.generic-extlinux-compatible.enable = true;
 
   hardware.enableRedistributableFirmware = true;
   hardware.bluetooth.enable = false;
 
   sdImage.compressImage = false;
+  # The SD image module enables ZFS support; the root isn't ZFS.
+  boot.zfs.forceImportRoot = false;
 
   environment.systemPackages = with pkgs; [
     vim

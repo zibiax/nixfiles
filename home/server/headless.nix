@@ -3,9 +3,10 @@
 {
   programs.ssh = {
     enable = true;
-    matchBlocks."*" = {
-      forwardX11 = false;
-      serverAliveInterval = 60;
+    enableDefaultConfig = false;
+    settings."*" = {
+      ForwardX11 = false;
+      ServerAliveInterval = 60;
     };
   };
 

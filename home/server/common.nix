@@ -8,7 +8,10 @@
     clock24 = true;
   };
 
-  programs.git.delta.enable = true;
+  programs.delta = {
+    enable = true;
+    enableGitIntegration = true;
+  };
 
   home.packages = with pkgs; [
     bottom
