@@ -21,7 +21,7 @@ PanelWindow {
     implicitHeight: 36
     exclusiveZone: 36
     color: "transparent"
-    // Matched by the blur layer rule in hypr/hyprland.{lua,conf}.
+    // Matched by the blur layer rule in hypr/hyprland.lua.
     WlrLayershell.namespace: "quickshell-bar"
 
     readonly property color moduleBg: "#160654"
@@ -121,10 +121,19 @@ PanelWindow {
         triggeredOnStart: true
         onTriggered: {
             root.poll(cpuProc)
-            root.poll(gpuProc)
             root.poll(memProc)
             root.poll(tempProc)
         }
+    }
+
+    // nvidia-smi is a heavy process to start; temperature and load don't
+    // need refreshing as often as the CPU's.
+    Timer {
+        interval: 10000
+        repeat: true
+        running: true
+        triggeredOnStart: true
+        onTriggered: root.poll(gpuProc)
     }
 
     // ── Network: "<ifname> " while the link is up, hidden otherwise ──
@@ -166,8 +175,10 @@ PanelWindow {
             }
         }
     }
+    // The script does a `git fetch` from GitHub, and CI updates flake.lock
+    // at most a few times a week, so every 15 minutes is plenty.
     Timer {
-        interval: 3000
+        interval: 900000
         repeat: true
         running: true
         triggeredOnStart: true

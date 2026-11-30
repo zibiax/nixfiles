@@ -32,6 +32,10 @@ in
   ] // {
     "gtk-3.0/settings.ini".source = link "modules/gtk-3.0/settings.ini";
     "gtk-4.0/settings.ini".source = link "modules/gtk-4.0/settings.ini";
+    # Only read by the "Hyprland (uwsm-managed)" session; hyprland.lua checks it.
+    "uwsm/env".text = ''
+      export HYPR_UWSM=1
+    '';
   };
 
   home.file = {
@@ -85,9 +89,16 @@ in
   # ---------------------------------------------------------------- theming
   # xdg-desktop-portal-gtk reads color-scheme from here and tells apps (Chrome,
   # Electron, libadwaita) to go dark.
+  # (Replaces modules/scripts/local/theming.sh, which fought these settings.)
   dconf.settings."org/gnome/desktop/interface" = {
     color-scheme = "prefer-dark";
     gtk-theme = "adw-gtk3-dark";
+    icon-theme = "Papirus-Dark";
+    cursor-theme = config.home.pointerCursor.name;
+    cursor-size = config.home.pointerCursor.size;
+    font-antialiasing = "rgba";
+    font-rgba-order = "bgr";
+    font-hinting = "slight";
   };
 
   home.pointerCursor = {
@@ -99,6 +110,10 @@ in
 
   # ---------------------------------------------------------------- user services
   services.hyprpolkitagent.enable = true;
+
+  # Night light. Schedule is in modules/hypr/hyprsunset.conf: ~/.config/hypr is
+  # linked to the repo, so home-manager can't write the file there itself.
+  services.hyprsunset.enable = true;
 
   # Started by Hyprland at login (see AUTOSTART in hyprland.lua). lemurs doesn't
   # start graphical-session.target, and without it dunst and the polkit agent

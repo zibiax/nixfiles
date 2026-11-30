@@ -84,7 +84,12 @@
 
   # ---------------------------------------------------------------- desktop
   # Log in with lemurs; it lists the Hyprland session from programs.hyprland.
-  programs.hyprland.enable = true;
+  programs.hyprland = {
+    enable = true;
+    # Adds a second "Hyprland (uwsm-managed)" session in lemurs, next to the
+    # plain one. Testing it; see hyprland.lua for how the two differ.
+    withUWSM = true;
+  };
   services.displayManager.lemurs.enable = true;
   xdg.portal = {
     enable = true;

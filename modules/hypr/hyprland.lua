@@ -9,25 +9,19 @@
 ---- ENVIRONMENT VARIABLES ----
 --------------------------------
 hl.env("_JAVA_AWT_WM_NONREPARENTING", "1") -- Fix java wm bug
-hl.env("AQ_TRACE", "1")
 hl.env("ANKI_WAYLAND", "1") -- Set anki to wayland mode
 hl.env("EGL_PLATFORM", "wayland") -- Set egl backend to wayland
 hl.env("GBM_BACKEND", "nvidia-drm") -- nvidia gbm backend
 hl.env("LIBVA_DRIVER_NAME", "nvidia") -- nvidia vaapi
 hl.env("MOZ_DISABLE_RDD_SANDBOX", "1") -- Allow vaapi outside firefox rdd
-hl.env("MOZ_ENABLE_WAYLAND", "1") -- Enable wayland on firefox
 hl.env("NVD_BACKEND", "direct") -- Set libva-nvidia direct backend
 hl.env("QT_QPA_PLATFORMTHEME", "qt6ct") -- Set qt theme
-hl.env("SSH_AUTH_SOCK", "$XDG_RUNTIME_DIR/gcr/ssh") -- GCR ssh keyring
-hl.env("WLR_NO_HARDWARE_CURSORS", "1") -- Software cursors (nvidia bug)
 hl.env("XCURSOR_THEME", "Simp1e") -- Set cursor theme
 hl.env("XDG_SESSION_TYPE", "wayland") -- Set xdg type to wayland
 hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia") -- nvidia glx libraries
-hl.env("XCURSOR_SIZE", "18") -- cursor size
+hl.env("XCURSOR_SIZE", "24") -- same as home.pointerCursor in home/linux/desktop.nix
+hl.env("SSH_AUTH_SOCK", os.getenv("XDG_RUNTIME_DIR") .. "/ssh-agent.socket") -- plain ssh-agent started below; keys come from Proton Pass
 hl.env("WINIT_UNIX_BACKEND", "wayland")
-hl.env("WLR_BACKEND", "vulkan")
-hl.env("WLR_RENDERER", "vulkan")
-hl.env("DISPLAY", ":0")
 hl.env("GDK_BACKEND", "wayland,x11")
 hl.env("CLUTTER_BACKEND", "wayland")
 hl.env("QT_QPA_PLATFORM", "wayland;xcb")
@@ -39,24 +33,41 @@ hl.env("ELECTRON_FORCE_IS_NATIVE_DARK_MODE", "1") -- home.sessionVariables only 
 ---- AUTOSTART ----
 -------------------
 -- Things that should only run once, at Hyprland startup (old "exec-once").
-hl.on("hyprland.start", function()
-    -- Starts the systemd user services (dunst, polkit agent) with this session's env
-    hl.exec_cmd("dbus-update-activation-environment --systemd --all && systemctl --user start hyprland-session.target")
-    hl.exec_cmd("xrandr --output DP-1 --primary")
-    -- hl.exec_cmd("/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1") -- NixOS: polkit agent runs as a systemd user service
-    hl.exec_cmd("wl-paste --watch cliphist store")
-    hl.exec_cmd("ssh-agent -a $XDG_RUNTIME_DIR/ssh-agent.socket")
-    hl.exec_cmd('pass-cli ssh-agent load --vault-name "Personal"')
+-- Two ways in from lemurs:
+--   "Hyprland"                -> plain session; we start graphical-session.target
+--                                ourselves through hyprland-session.target.
+--   "Hyprland (uwsm-managed)" -> uwsm runs Hyprland as a systemd unit and owns
+--                                graphical-session.target; apps go in their own
+--                                scopes via `uwsm app`. HYPR_UWSM comes from
+--                                ~/.config/uwsm/env (home/linux/desktop.nix).
+local uwsm = os.getenv("HYPR_UWSM") == "1"
 
-    hl.exec_cmd(os.getenv("HOME") .. "/.local/scripts/theming.sh") -- Theming script (gsettings, setcursor)
-    -- hl.exec_cmd("/usr/lib/mate-polkit/polkit-mate-authentication-agent-1") -- Polkit for root escalation -- NixOS: polkit agent runs as a systemd user service
-    hl.exec_cmd("vesktop --start-minimized") -- Discord
-    hl.exec_cmd("xrandr --output DP-1 --primary") -- Set Xwayland primary monitor (duplicate of above, kept as in original)
-    -- hl.exec_cmd("teams-for-linux --start-minimized") -- Start teams on startup
-    hl.exec_cmd("steam --start-minimized")
-    hl.exec_cmd("qbittorrent")
-    hl.exec_cmd("hypridle")
-    hl.exec_cmd("signal-desktop --use-tray-icon")
+-- Launch an app: in its own systemd scope under uwsm, as a plain child otherwise.
+local function app(cmd)
+    if uwsm then
+        return "uwsm app -- " .. cmd
+    end
+    return cmd
+end
+
+hl.on("hyprland.start", function()
+    if uwsm then
+        -- Hands WAYLAND_DISPLAY etc. to systemd and marks the session ready.
+        hl.exec_cmd("uwsm finalize SSH_AUTH_SOCK XCURSOR_THEME XCURSOR_SIZE QT_QPA_PLATFORMTHEME")
+    else
+        -- Starts the systemd user services (dunst, polkit agent, hyprsunset) with this session's env
+        hl.exec_cmd("dbus-update-activation-environment --systemd --all && systemctl --user start hyprland-session.target")
+    end
+    hl.exec_cmd("xrandr --output DP-1 --primary") -- Xwayland primary monitor
+    hl.exec_cmd(app("wl-paste --watch cliphist store"))
+    -- In sequence: the load fails if the agent's socket doesn't exist yet.
+    hl.exec_cmd('ssh-agent -a "$XDG_RUNTIME_DIR/ssh-agent.socket" && pass-cli ssh-agent load --vault-name "Personal"')
+
+    hl.exec_cmd(app("vesktop --start-minimized")) -- Discord
+    hl.exec_cmd(app("steam --start-minimized"))
+    hl.exec_cmd(app("qbittorrent"))
+    hl.exec_cmd(app("hypridle"))
+    hl.exec_cmd(app("signal-desktop --use-tray-icon"))
 end)
 
 -- Old plain "exec" (relaunch.sh restarts quickshell/swaybg -- both once at cold
@@ -145,6 +156,9 @@ hl.config({
         },
         -- resize_on_border = false, -- ("no_border_on_floating" had no direct new equivalent found; verify)
         layout = "dwindle", -- Set default layout
+        -- Lets windows with the "immediate" rule (games, below) skip vsync for
+        -- lower input latency. https://wiki.hypr.land/Configuring/Tearing/
+        allow_tearing = true,
     },
 })
 
@@ -161,7 +175,7 @@ hl.config({
         focus_on_activate = true,
         enable_swallow = false, -- Disable window swallowing
         -- vfr = false, -- Enable variable framerate
-        vrr = 0, -- Enable variable refresh rate
+        vrr = 2, -- adaptive sync for fullscreen windows only (games); 0 = off
     },
 })
 
@@ -184,12 +198,6 @@ hl.config({
         --     -- xray = true,
         -- },
     },
-})
-
-hl.layer_rule({
-    name = "blur-waybar",
-    match = { namespace = "waybar" },
-    blur = true,
 })
 
 hl.layer_rule({
@@ -237,6 +245,7 @@ hl.window_rule({
     name = "steam-app-monitor",
     match = { class = "^(steam_app_\\d+)$" },
     monitor = "DP-1",
+    immediate = true, -- tearing allowed, see general.allow_tearing
 })
 
 -- Chiaki
@@ -285,7 +294,13 @@ hl.window_rule({
 })
 hl.window_rule({
     name = "idle-inhibit-chrome",
-    match = { class = "^(google-chrome-stable)$" },
+    match = { class = "^(google-chrome)$" },
+    idle_inhibit = "fullscreen",
+})
+
+hl.window_rule({
+    name = "idle-inhibit-librewolf",
+    match = { class = "^(librewolf)$" },
     idle_inhibit = "fullscreen",
 })
 
@@ -318,22 +333,29 @@ hl.bind("SHIFT + Print", hl.dsp.exec_cmd(scriptDir .. " --selection"))
 hl.bind("SUPER + Print", hl.dsp.exec_cmd(scriptDir .. " --active"))
 
 -- Apps
-hl.bind("SUPER + N", hl.dsp.exec_cmd("thunar"))
-hl.bind("SUPER + RETURN", hl.dsp.exec_cmd("ghostty"))
-hl.bind("SUPER + B", hl.dsp.exec_cmd("librewolf"))
-hl.bind("SUPER + W", hl.dsp.exec_cmd("vesktop"))
+hl.bind("SUPER + N", hl.dsp.exec_cmd(app("thunar")))
+hl.bind("SUPER + RETURN", hl.dsp.exec_cmd(app("ghostty")))
+hl.bind("SUPER + B", hl.dsp.exec_cmd(app("librewolf")))
+hl.bind("SUPER + W", hl.dsp.exec_cmd(app("vesktop")))
 hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("qs ipc call launcher toggle"))
 hl.bind("SUPER + SHIFT + SPACE", hl.dsp.exec_cmd("qs ipc call powermenu toggle"))
 -- VERIFY: no confirmed native "reload" dispatcher in the docs I could check;
 -- shelling out to hyprctl still works fine.
 hl.bind("SUPER + SHIFT + R", hl.dsp.exec_cmd("hyprctl reload"))
-hl.bind("SUPER + O", hl.dsp.exec_cmd("google-chrome-stable"))
-hl.bind("SUPER + SHIFT + RETURN", hl.dsp.exec_cmd("alacritty -e nvim ~/.config/hypr/hyprland.lua"))
+hl.bind("SUPER + O", hl.dsp.exec_cmd(app("google-chrome-stable")))
+hl.bind("SUPER + SHIFT + RETURN", hl.dsp.exec_cmd(app("alacritty -e nvim ~/.config/hypr/hyprland.lua")))
 
 -- Volume (repeating, like the old "binde")
 hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/scripts/volume.sh up"), { repeating = true })
 hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/scripts/volume.sh down"), { repeating = true })
 hl.bind("XF86AudioMute", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/scripts/volume.sh mute"), { repeating = true })
+
+-- Media keys (Spotify, mpv, browsers...); locked = also work on the lock screen
+hl.bind("XF86AudioPlay", hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
+hl.bind("XF86AudioPause", hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
+hl.bind("XF86AudioNext", hl.dsp.exec_cmd("playerctl next"), { locked = true })
+hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("playerctl previous"), { locked = true })
+hl.bind("XF86AudioStop", hl.dsp.exec_cmd("playerctl stop"), { locked = true })
 
 -- Window management
 hl.bind("SUPER + Q", hl.dsp.window.close())
@@ -341,6 +363,12 @@ hl.bind("SUPER + F", hl.dsp.window.fullscreen({ action = "toggle" })) -- VERIFY:
 hl.bind("SUPER + Tab", hl.dsp.window.float({ action = "toggle" }))
 hl.bind("SUPER + P", hl.dsp.window.pseudo()) -- dwindle
 hl.bind("SUPER + S", hl.dsp.layout("togglesplit")) -- dwindle
+
+-- Scratchpad: SUPER + § shows/hides a hidden workspace on top of the current
+-- one. It holds a ghostty that starts the first time it's opened (and again
+-- if you close it); exit the shell to get a fresh one.
+hl.workspace_rule({ workspace = "special:scratchpad", on_created_empty = app("ghostty") })
+hl.bind("SUPER + section", hl.dsp.workspace.toggle_special("scratchpad"))
 
 -- Lock screen
 hl.bind("CTRL + ALT + L", hl.dsp.exec_cmd("hyprlock"))

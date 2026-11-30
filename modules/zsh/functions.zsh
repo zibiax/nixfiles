@@ -2,7 +2,7 @@
 
 conf() {
   case $1 in
-    hypr)     $EDITOR "$XDG_CONFIG_HOME/hypr/hyprland.conf" ;;
+    hypr)     $EDITOR "$XDG_CONFIG_HOME/hypr/hyprland.lua" ;;
     waybar)   $EDITOR "$XDG_CONFIG_HOME/waybar/config" ;;
     dunst)    $EDITOR "$XDG_CONFIG_HOME/dunst/dunstrc" ;;
     rofi)     $EDITOR "$XDG_CONFIG_HOME/rofi/config.rasi" ;;
