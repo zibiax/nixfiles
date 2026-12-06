@@ -331,6 +331,10 @@ local scriptDir = os.getenv("HOME") .. "/.local/scripts/screenshot-wayland-local
 hl.bind("Print", hl.dsp.exec_cmd(scriptDir .. " --monitor"))
 hl.bind("SHIFT + Print", hl.dsp.exec_cmd(scriptDir .. " --selection"))
 hl.bind("SUPER + Print", hl.dsp.exec_cmd(scriptDir .. " --active"))
+-- Same, holding CTRL: also save to ~/Pictures/Screenshots
+hl.bind("CTRL + Print", hl.dsp.exec_cmd(scriptDir .. " --monitor --save"))
+hl.bind("CTRL + SHIFT + Print", hl.dsp.exec_cmd(scriptDir .. " --selection --save"))
+hl.bind("CTRL + SUPER + Print", hl.dsp.exec_cmd(scriptDir .. " --active --save"))
 
 -- Apps
 hl.bind("SUPER + N", hl.dsp.exec_cmd(app("thunar")))
