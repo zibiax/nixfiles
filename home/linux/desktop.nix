@@ -383,6 +383,7 @@ in
     # --- gaming
     lutris
     heroic
+    epic-games-launcher
     prismlauncher
     protontricks
     protonup-qt
