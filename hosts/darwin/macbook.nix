@@ -36,6 +36,7 @@
       "rectangle"
       "raycast"
       "helium-browser" # the helium flake only packages Linux
+      "epic-games" # Epic Games Launcher
     ];
   };
 

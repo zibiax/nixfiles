@@ -7,6 +7,7 @@
     swaybg
     powertop
     ydotool
+    heroic # Epic Games (and GOG/Amazon) launcher; Epic has no Linux client
   ];
 
   wayland.windowManager.hyprland = {

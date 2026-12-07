@@ -20,6 +20,18 @@
     # CachyOS kernels. `release` tracks versions known to build; don't make it
     # follow our nixpkgs, the patches are pinned against its own.
     nix-cachyos-kernel.url = "github:xddxdd/nix-cachyos-kernel/release";
+    # Secure Boot for the normal desktop: signs systemd-boot and the kernels
+    # with our own keys (/var/lib/sbctl). Pinned to a release tag.
+    lanzaboote = {
+      url = "github:nix-community/lanzaboote/v1.2.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    # CachyOS-signed kernel, NVIDIA modules and boot loader for Easy
+    # Anti-Cheat (Fortnite); used only by the desktop-eac configuration.
+    eac-nix = {
+      url = "github:d1shburn/eac-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     helium = {
       url = "path:./flakes/helium";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -62,6 +74,19 @@
           homeShared = linuxHomeShared;
           homeModule = ./home/linux/desktop.nix;
           modules = [ ./hosts/nixos/desktop.nix ];
+        };
+
+        # The same desktop on the CachyOS-signed kernel, for games that need
+        # Easy Anti-Cheat. Not switched to directly: the desktop deploys it to
+        # its own boot entry (see hosts/nixos/desktop-eac.nix).
+        desktop-eac = mkNixos {
+          user = "martin";
+          homeShared = linuxHomeShared;
+          homeModule = ./home/linux/desktop.nix;
+          modules = [
+            ./hosts/nixos/desktop.nix
+            ./hosts/nixos/desktop-eac.nix
+          ];
         };
 
         laptop = mkNixos {

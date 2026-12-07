@@ -136,12 +136,12 @@ PanelWindow {
         onTriggered: root.poll(gpuProc)
     }
 
-    // ── Network: "<ifname> " while the link is up, hidden otherwise ──
+    // ── Network: "<ifname>" while the link is up, hidden otherwise ──────
     Process {
         id: netProc
         command: ["cat", "/sys/class/net/" + root.netInterface + "/operstate"]
         stdout: SplitParser {
-            onRead: line => root.netText = line.trim() === "up" ? root.netInterface + " " : ""
+            onRead: line => root.netText = line.trim() === "up" ? root.netInterface : ""
         }
         onExited: code => { if (code !== 0) root.netText = "" }
     }
@@ -506,6 +506,7 @@ PanelWindow {
             }
 
             BarModule {
+                icon: "󰈀" // nf-md-ethernet
                 text: root.netText
             }
 

@@ -31,7 +31,10 @@ permissions:
   contents: write
 
 concurrency:
-  group: kernel
+  # Updating runs (weekly schedule, or dispatched with update) and plain
+  # builds get separate groups: a push used to cancel the weekly update
+  # halfway through its kernel build, and that week's update was then lost.
+  group: kernel-${{ (github.event_name == 'schedule' || inputs.update) && 'update' || 'build' }}
   cancel-in-progress: true
 
 env:

@@ -1,18 +1,39 @@
 { config, lib, pkgs, user, inputs, ... }:
 
 {
-  imports = [ ./hardware/desktop.nix ];
+  imports = [
+    ./hardware/desktop.nix
+    inputs.lanzaboote.nixosModules.lanzaboote
+    inputs.eac-nix.nixosModules.update
+  ];
 
   networking.hostName = "martin-linux";
   # Cloudflare DNS for every connection, instead of what DHCP/the router hands out.
   networking.networkmanager.settings."global-dns-domain-*".servers = "1.1.1.1,1.0.0.1";
 
   # ---------------------------------------------------------------- boot
-  boot.loader.systemd-boot = {
+  # Secure Boot via Lanzaboote: it installs systemd-boot itself and signs it
+  # and every generation's kernel with our keys in /var/lib/sbctl, so the
+  # plain systemd-boot module is off. The keys must exist before the first
+  # switch (`sudo sbctl create-keys`), and be enrolled in the firmware
+  # together with Microsoft's (the RTX 2060's firmware is signed by them) and
+  # the CachyOS EAC CA (for desktop-eac).
+  boot.loader.systemd-boot.enable = lib.mkForce false;
+  boot.lanzaboote = {
     enable = true;
+    pkiBundle = "/var/lib/sbctl";
     configurationLimit = 10;
   };
   boot.loader.efi.canTouchEfiVariables = true;
+
+  # After every switch (and boot), build the desktop-eac configuration and
+  # copy it to its own "EAC Gaming" boot entry; see desktop-eac.nix.
+  # Log: journalctl -u eac-nix-update
+  programs.eac-nix.update = {
+    enable = true;
+    flake = inputs.self.outPath;
+    configuration = "desktop-eac";
+  };
 
   # CachyOS kernel, built by .github/workflows/kernel.yml and pushed to Cachix.
   # Zen 3 has AVX2 but not AVX-512, so x86_64-v3 is the highest level it runs.
@@ -75,7 +96,7 @@
     description = "Martin";
     # Samba guests need to traverse ~ to reach ~/media (NixOS defaults to 700).
     homeMode = "755";
-    extraGroups = [ "docker" "vboxusers" "wireshark" "rfkill" "input" "dialout" "seat" ];
+    extraGroups = [ "docker" "vboxusers" "libvirtd" "wireshark" "rfkill" "input" "dialout" "seat" ];
     # Proton Pass key "Martin-ssh" (SHA256:1djDWVtU53ho5+yn3nbVdRP2/cXsidrho67XxyruVEE)
     openssh.authorizedKeys.keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMNDaGaVQO2NPpveAyT22N/2buyaREkMTf4TXS8VOdqy martin@evenbom.se"
@@ -163,6 +184,10 @@
   virtualisation.docker.enable = true;
   hardware.nvidia-container-toolkit.enable = true;
   virtualisation.virtualbox.host.enable = true;
+  # QEMU/KVM with virt-manager: kvm_amd ships with the kernel, so unlike
+  # VirtualBox this also works on desktop-eac's signed kernel.
+  virtualisation.libvirtd.enable = true;
+  programs.virt-manager.enable = true;
   virtualisation.waydroid.enable = true;
 
   # Docker sets the FORWARD policy to DROP, which cuts Waydroid off from the
@@ -278,6 +303,7 @@
     lshw
     smartmontools
     efibootmgr
+    sbctl # Secure Boot keys; `sudo sbctl verify` checks what Lanzaboote signed
     socat
     piper
   ];
