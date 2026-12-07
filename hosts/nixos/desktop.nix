@@ -1,5 +1,35 @@
 { config, lib, pkgs, user, inputs, ... }:
 
+let
+  # `eac-boot`: restart straight into EAC Gaming. EAC only accepts a boot that
+  # goes through CachyOS's signed loader (\EFI\eac-nix), so this sets that
+  # firmware entry as BootNext and tells the loader (via LoaderEntryOneShot)
+  # to start "EAC Gaming" without waiting in its menu. Picking "EAC Gaming" in
+  # the normal NixOS menu instead boots the same system, but EAC rejects it.
+  # Works from both the normal and the EAC system; affects only the next boot.
+  eacBoot = pkgs.writeShellApplication {
+    name = "eac-boot";
+    runtimeInputs = with pkgs; [ efibootmgr util-linux systemd ];
+    text = ''
+      if (( EUID != 0 )); then exec sudo "$0" "$@"; fi
+      test -s /boot/loader/entries/eac-nix-gaming.conf ||
+        { echo "EAC Gaming isn't deployed yet: journalctl -u eac-nix-update" >&2; exit 1; }
+      partuuid=$(lsblk -dnro PARTUUID "$(findmnt -rn -o SOURCE --mountpoint /boot)")
+      entry=$(efibootmgr | grep -i ",gpt,$partuuid," |
+        grep -i '\\efi\\eac-nix\\systemd-bootx64.efi' |
+        sed -nE 's/^Boot([[:xdigit:]]{4})\*.*/\1/p')
+      if [[ -z $entry || $entry == *$'\n'* ]]; then
+        echo "Expected one 'NixOS EAC Gaming' firmware entry; re-create it with:" >&2
+        printf '%s\n' "  sudo efibootmgr --create-only --disk /dev/nvme0n1 --part 1 --label 'NixOS EAC Gaming' --loader '\EFI\eac-nix\systemd-bootx64.efi'" >&2
+        exit 1
+      fi
+      efibootmgr -q --bootnext "$entry"
+      bootctl set-oneshot eac-nix-gaming.conf
+      echo "Restarting into EAC Gaming..."
+      systemctl reboot
+    '';
+  };
+in
 {
   imports = [
     ./hardware/desktop.nix
@@ -304,6 +334,7 @@
     smartmontools
     efibootmgr
     sbctl # Secure Boot keys; `sudo sbctl verify` checks what Lanzaboote signed
+    eacBoot # `eac-boot`: restart into EAC Gaming (see the top of this file)
     socat
     piper
   ];
