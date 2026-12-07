@@ -31,4 +31,8 @@
     acpi
     powertop
   ];
+
+  # Home Manager's Hyprland module sets up xdg-desktop-portal for the user;
+  # with useUserPackages its portal and .desktop files must be linked here.
+  environment.pathsToLink = [ "/share/applications" "/share/xdg-desktop-portal" ];
 }
