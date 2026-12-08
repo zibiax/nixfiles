@@ -89,6 +89,9 @@ hl.on("config.reloaded", relaunchBar)
 hl.config({
     cursor = {
         no_hardware_cursors = true,
+        -- With VRR on, moving the mouse made Hyprland draw extra frames, which
+        -- changes the refresh rate and flickers. Don't, in fullscreen VRR.
+        no_break_fs_vrr = 1,
     },
 })
 
@@ -175,7 +178,11 @@ hl.config({
         focus_on_activate = true,
         enable_swallow = false, -- Disable window swallowing
         -- vfr = false, -- Enable variable framerate
-        vrr = 2, -- adaptive sync for fullscreen windows only (games); 0 = off
+        -- Adaptive sync only for fullscreen windows tagged as games or video
+        -- (the "content" rule below). With 2 (any fullscreen window) the
+        -- browser and other apps made the refresh rate jump, which this panel
+        -- shows as brightness flicker. 0 = off.
+        vrr = 3,
     },
 })
 
@@ -246,6 +253,15 @@ hl.window_rule({
     match = { class = "^(steam_app_\\d+)$" },
     monitor = "DP-1",
     immediate = true, -- tearing allowed, see general.allow_tearing
+    content = "game", -- gets VRR in fullscreen, see misc.vrr
+})
+
+-- Fortnite runs through the Epic launcher's Proton, not as steam_app_*.
+hl.window_rule({
+    name = "fortnite-game",
+    match = { class = "(?i)^fortnite.*" },
+    immediate = true,
+    content = "game",
 })
 
 -- Chiaki
