@@ -337,6 +337,9 @@ in
     signal-desktop
     vesktop
     zoom-us
+    # Citrix doesn't allow redistribution: download linuxx64-<version>.tar.gz
+    # from citrix.com and `nix-store --add-file` it, or the build fails.
+    citrix-workspace
     protonmail-bridge
     proton-vpn
     proton-pass
