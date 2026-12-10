@@ -8,6 +8,7 @@
     powertop
     ydotool
     epic-games-launcher
+    zathura # PDF reader (same as the desktop)
   ];
 
   wayland.windowManager.hyprland = {
