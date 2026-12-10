@@ -13,8 +13,8 @@
 #
 # It is never switched to directly. The normal desktop builds it and copies
 # it to the ESP after every switch (eac-nix-update.service, set up in
-# desktop.nix); pick "EAC Gaming" in the boot menu, or run
-# `sudo eac-nix-boot-next` to boot it once.
+# desktop.nix). Boot it with `eac-boot` (defined in desktop.nix): EAC only
+# accepts a boot through CachyOS's loader, not the Lanzaboote menu entry.
 # Firmware setup (Secure Boot, CachyOS CA): see the eac-nix DEPLOYMENT.md.
 {
   imports = [ inputs.eac-nix.nixosModules.default ];

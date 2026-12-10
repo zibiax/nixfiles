@@ -6,11 +6,13 @@ The scope of this project is to create a portable config for NixOS, and MacOS. F
 
 | Path | What |
 | --- | --- |
-| `flake.nix` | Hosts: `desktop`, `laptop`, `headless-x86`, `raspberry-pi`, `macbook` |
+| `flake.nix` | Hosts: `desktop`, `desktop-eac`, `laptop`, `headless-x86`, `raspberry-pi`, `macbook` |
 | `hosts/nixos/desktop.nix` | System config for the main desktop (`martin-linux`: Ryzen 7 5700X, RTX 2060) |
+| `hosts/nixos/desktop-eac.nix` | The desktop on CachyOS's signed kernel, for Easy Anti-Cheat (see below) |
 | `hosts/nixos/hardware/desktop.nix` | Hardware config — **replace with the generated one when installing** |
 | `home/modules/common.nix` | Home Manager config for every host: zsh, git, cli tools |
-| `home/linux/desktop.nix` | Desktop apps, dotfile links, user services (dunst, polkit agent) |
+| `home/linux/desktop.nix` | Desktop apps, dotfile links, user services (dunst, polkit agent); shared by `desktop` and `desktop-eac` |
+| `home/linux/laptop.nix` | Laptop apps (Hyprland, quickshell) |
 | `modules/<app>/` | Raw dotfiles (hypr, quickshell, nvim, tmux, ghostty, …) |
 | `modules/scripts/local` | Linked to `~/.local/scripts` |
 | `modules/scripts/bin` | Linked to `~/bin` |
@@ -89,3 +91,47 @@ desktop config, by hand, and every Monday. Monday runs and manual runs with
 only after the whole system has built. Don't update the lock locally, or the
 desktop will compile whatever CI hasn't built yet.
 
+## Secure Boot and EAC Gaming (Fortnite)
+
+The desktop boots with Secure Boot on. [Lanzaboote](https://github.com/nix-community/lanzaboote)
+signs systemd-boot and every generation with our own keys in `/var/lib/sbctl`.
+They're enrolled together with Microsoft's keys and the CachyOS EAC CA
+(`/var/lib/sbctl/keys/custom/db/`):
+
+```bash
+sudo sbctl enroll-keys --microsoft --custom   # firmware in Setup Mode first
+```
+
+On the MSI board, set the Secure Boot preset to **Maximum Security**; the
+other presets still boot unsigned images. A BIOS update resets the keys and
+the fTPM, so enroll again afterwards.
+
+Easy Anti-Cheat Linux v2 (only Fortnite so far) accepts the machine only when
+it was booted through CachyOS's signed loader and kernel. That's the
+`desktop-eac` configuration, set up with [eac-nix](https://github.com/d1shburn/eac-nix):
+
+- It's never switched to directly. After every `rebuild` of the normal desktop,
+  `eac-nix-update.service` builds it and copies it to its own boot entry,
+  `\EFI\eac-nix` on the ESP (log: `journalctl -u eac-nix-update`).
+- **`eac-boot`** restarts straight into it. Picking "EAC Gaming" in the normal
+  Lanzaboote menu boots the same system, but EAC rejects that boot.
+- It can't load modules we build ourselves, so VirtualBox and the OBS virtual
+  camera are off there.
+- Check which one is running with `uname -r`: it ends in `-cachyos-eac` on
+  EAC Gaming.
+
+**Don't run `rebuild` (`switch .#desktop`) while booted into EAC Gaming.** It
+swaps in the normal NVIDIA userspace driver, which doesn't match the loaded
+kernel module ("Driver/library version mismatch"). If it happens, undo it with
+`sudo /run/booted-system/bin/switch-to-configuration test`. From EAC Gaming:
+
+```bash
+sudo nixos-rebuild test --flake ~/nixfiles#desktop-eac   # apply now, until reboot
+sudo nixos-rebuild boot --flake ~/nixfiles#desktop       # normal desktop, next boot
+```
+
+The `boot` step doesn't redeploy EAC Gaming; the next `rebuild` from the normal
+desktop does.
+
+Hyprland's config (`modules/hypr`) is a link into this checkout, so changes to
+it apply to both with `hyprctl reload` and need no rebuild.
