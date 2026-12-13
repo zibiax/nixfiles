@@ -104,7 +104,7 @@ hl.monitor({
     mode = "3440x1440@165",
     position = "0x0",
     scale = 1,
-    bitdepth = 10,
+    -- bitdepth = 10, -- disabled 2026-12-13: testing whether it causes nvidia-drm flip timeouts / Xid 109 hang
 })
 -- HDMI monitor (commented out but preserved from original config)
 -- hl.monitor({ output = "HDMI-A-1", mode = "preferred", position = "0x0", scale = 1 })
