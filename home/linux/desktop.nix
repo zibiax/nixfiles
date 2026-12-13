@@ -195,6 +195,7 @@ in
       configDir = "${config.xdg.configHome}/nvim";
     })
     zed-editor
+    t3code # web GUI for coding agents (claude-code, codex)
     gedit
     meld
     diffuse
