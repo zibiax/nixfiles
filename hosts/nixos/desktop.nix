@@ -111,7 +111,11 @@ in
   };
   services.xserver.videoDrivers = [ "nvidia" ];
   hardware.nvidia = {
-    open = true; # was nvidia-open on Arch
+    # Closed module with GSP firmware off: on the open module (which always
+    # runs GSP) this Turing card hung twice in GSP/PMU paths (Xid 109 on
+    # 2026-12-13, Xid 62 + 154 "PMU halted" on 2026-12-17, idle both times).
+    # desktop-eac is unaffected: eac-nix forces CachyOS's signed open modules.
+    open = false;
     modesetting.enable = true;
     nvidiaSettings = true;
     powerManagement.enable = true; # keeps VRAM across suspend
@@ -180,9 +184,16 @@ in
   hardware.bluetooth.enable = true;
   # The Realtek dongle (0bda:a760, RTL8761B) times out on HCI commands and
   # resets in a loop when USB autosuspend is on.
-  boot.extraModprobeConfig = ''
-    options btusb enable_autosuspend=n
-  '';
+  boot.extraModprobeConfig = lib.mkMerge [
+    ''
+      options btusb enable_autosuspend=n
+    ''
+    # GSP off (see hardware.nvidia above). Only with the closed module: the
+    # open one, which desktop-eac uses, can't run without GSP.
+    (lib.mkIf (!config.hardware.nvidia.open) ''
+      options nvidia NVreg_EnableGpuFirmware=0
+    '')
+  ];
   services.blueman.enable = true;
   services.printing.enable = true;
   services.avahi = {
