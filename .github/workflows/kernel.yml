@@ -87,9 +87,11 @@ jobs:
       - name: Build system
         # --keep-going: one broken nixpkgs package shouldn't stop the kernel
         # modules (nvidia, virtualbox, v4l2loopback) from reaching Cachix.
+        # ciSystems = the same system without Citrix, whose tarball can't be
+        # downloaded here (see flake.nix).
         run: |
           nix build -L --keep-going --no-link --print-out-paths \
-            .#nixosConfigurations.$HOST.config.system.build.toplevel
+            .#ciSystems.$HOST
 
       - name: Commit flake.lock
         # Only lands once the whole system has built, so pulling master never

@@ -115,6 +115,13 @@
         };
       };
 
+      # What CI builds (.github/workflows/kernel.yml): the real system minus
+      # packages CI can't fetch, e.g. Citrix's non-redistributable tarball.
+      ciSystems.desktop =
+        (self.nixosConfigurations.desktop.extendModules {
+          modules = [ { home-manager.users.martin.my.citrix.enable = false; } ];
+        }).config.system.build.toplevel;
+
       darwinConfigurations = {
         macbook = nix-darwin.lib.darwinSystem {
           system = "aarch64-darwin";

@@ -10,6 +10,8 @@ let
   linkConfigs = names: lib.genAttrs names (name: { source = link "modules/${name}"; });
 in
 {
+  imports = [ ./citrix.nix ]; # citrix-workspace, off in CI
+
   home.username = user;
   home.stateVersion = "26.05";
 
@@ -284,6 +286,7 @@ in
     claude-code
 
     # --- dev
+    powershell # pwsh
     go
     zig
     rustup
@@ -338,9 +341,6 @@ in
     signal-desktop
     vesktop
     zoom-us
-    # Citrix doesn't allow redistribution: download linuxx64-<version>.tar.gz
-    # from citrix.com and `nix-store --add-file` it, or the build fails.
-    citrix-workspace
     protonmail-bridge
     proton-vpn
     proton-pass
