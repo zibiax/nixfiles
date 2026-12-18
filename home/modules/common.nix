@@ -7,6 +7,8 @@ let
   };
 in
 {
+  imports = [ ./nvim.nix ];
+
   home.username = lib.mkDefault "lakrisal";
   home.stateVersion = lib.mkDefault "23.11";
 

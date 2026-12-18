@@ -25,6 +25,9 @@
 
   services.fail2ban.enable = true;
 
+  # Each host sets system.autoUpgrade.flake to its own output. Without it the
+  # upgrade uses channels and ignores this repo. It follows master's
+  # flake.lock (CI keeps that updated) rather than updating inputs itself.
   system.autoUpgrade = {
     enable = true;
     allowReboot = true;

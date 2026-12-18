@@ -12,13 +12,16 @@ in
 {
   imports = [ ./citrix.nix ]; # citrix-workspace, off in CI
 
+  # nvim config from the checkout, edits apply without a rebuild
+  # (home/modules/nvim.nix).
+  my.nvim.liveConfig = true;
+
   home.username = user;
   home.stateVersion = "26.05";
 
   # ---------------------------------------------------------------- dotfiles
   xdg.configFile = linkConfigs [
     "hypr"
-    "nvim"
     "tmux"
     "ghostty"
     "alacritty"
@@ -190,12 +193,6 @@ in
     kitty
     foot
     wezterm
-    # Same package as modules/nvim/flake.nix: plugins from nixpkgs, vim.pack
-    # only fetches the few that aren't packaged. configDir is the live link,
-    # not a store copy, so config edits still apply without a rebuild.
-    (callPackage ../../modules/nvim/nix/neovim.nix {
-      configDir = "${config.xdg.configHome}/nvim";
-    })
     zed-editor
     t3code # web GUI for coding agents (claude-code, codex)
     gedit

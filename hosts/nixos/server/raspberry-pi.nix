@@ -9,6 +9,9 @@
 
   networking.hostName = "nix-pi";
 
+  # Auto-upgrade (server/common.nix) pulls this config from GitHub.
+  system.autoUpgrade.flake = "github:zibiax/nixfiles#raspberry-pi";
+
   boot.loader.grub.enable = false;
   boot.loader.generic-extlinux-compatible.enable = true;
 

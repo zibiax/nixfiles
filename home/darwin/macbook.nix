@@ -8,7 +8,6 @@
     aerospace
     ghostty-bin
     gawk
-    neovim
     sketchybar
   ];
 
