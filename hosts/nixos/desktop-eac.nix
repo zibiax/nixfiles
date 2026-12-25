@@ -26,6 +26,10 @@
   };
   nixpkgs.config.nvidia.acceptLicense = true;
 
+  # desktop.nix blocks switching to the normal desktop from EAC Gaming; this
+  # system is the one that matches the EAC boot, so allow it here.
+  system.preSwitchChecks.noSwitchFromEac = lib.mkForce "";
+
   # This system boots through CachyOS's own signed loader, not Lanzaboote.
   boot.lanzaboote.enable = lib.mkForce false;
 

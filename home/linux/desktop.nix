@@ -54,10 +54,6 @@ in
   # ---------------------------------------------------------------- shell
   programs.zsh = {
     shellAliases = {
-      rebuild = "sudo nixos-rebuild switch --flake ${repo}#desktop";
-      # CI (.github/workflows/kernel.yml) updates flake.lock once everything is
-      # built and in Cachix, so upgrading is just pulling its lock.
-      upgrade = "git -C ${repo} pull --rebase --autostash && sudo nixos-rebuild switch --flake ${repo}#desktop";
       updates = "nix flake update --flake ${repo} --output-lock-file /tmp/flake.lock.new && diff <(jq -S .nodes ${repo}/flake.lock) <(jq -S .nodes /tmp/flake.lock.new)";
       tmux-save = "~/bin/tmux-script.sh save";
       tmux-restore = "~/bin/tmux-script.sh restore";
@@ -74,6 +70,23 @@ in
       # by deleting them from the config and running `rebuild`.
       yeet() {
         nix profile remove "$@" && nix-collect-garbage
+      }
+
+      # Apply the config. In EAC Gaming, switching to the normal desktop would
+      # break Proton games (see noSwitchFromEac in desktop.nix), so there it
+      # only sets the next boot.
+      rebuild() {
+        if [[ $(uname -r) == *-cachyos-eac ]]; then
+          echo "Booted into EAC Gaming: applying at the next boot instead."
+          sudo nixos-rebuild boot --flake ${repo}#desktop "$@"
+        else
+          sudo nixos-rebuild switch --flake ${repo}#desktop "$@"
+        fi
+      }
+      # CI (.github/workflows/kernel.yml) updates flake.lock once everything is
+      # built and in Cachix, so upgrading is just pulling its lock.
+      upgrade() {
+        git -C ${repo} pull --rebase --autostash && rebuild "$@"
       }
     '';
   };
@@ -247,6 +260,7 @@ in
     bottom
     nvtopPackages.nvidia
     s-tui
+    powertop
     fastfetch
     macchina
     onefetch

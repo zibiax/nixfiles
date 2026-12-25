@@ -67,6 +67,25 @@ in
     configuration = "desktop-eac";
   };
 
+  # Refuse to activate this (normal) system while booted into EAC Gaming. It
+  # would put its NVIDIA userspace under EAC's kernel module, and every Proton
+  # game then hangs at "Processing install script" (explorer.exe crash loop).
+  # `boot` stays allowed: it only changes the next boot. desktop-eac.nix
+  # turns this off, so `nixos-rebuild test .#desktop-eac` still works there.
+  system.preSwitchChecks.noSwitchFromEac = ''
+    case "$(${pkgs.coreutils}/bin/uname -r)" in
+      *-cachyos-eac)
+        case "$2" in
+          boot|dry-activate) ;;
+          *)
+            echo "Booted into EAC Gaming: '$2' to the normal desktop would break Proton games." >&2
+            echo "  Next boot:  sudo nixos-rebuild boot --flake ~/nixfiles#desktop" >&2
+            echo "  Right now:  sudo nixos-rebuild test --flake ~/nixfiles#desktop-eac" >&2
+            exit 1 ;;
+        esac ;;
+    esac
+  '';
+
   boot.supportedFilesystems = [ "ntfs" ];
 
   zramSwap.enable = true;
@@ -247,6 +266,13 @@ in
   services.udev.extraRules = ''
     SUBSYSTEM=="usb", ATTR{idVendor}=="2a70", MODE="0666", TAG+="uaccess"
     ATTRS{idVendor}=="28e9", ATTRS{idProduct}=="0189", MODE="0666", ENV{ID_MM_DEVICE_IGNORE}="1", ENV{ID_MM_PORT_IGNORE}="1"
+
+    # PlayStation controllers (DualShock 4, DualSense, DualSense Edge): Steam
+    # Input reads them through hidraw. Steam's udev rules grant that only via
+    # uaccess, which needs a session on a seat, and lemurs sessions have none
+    # (see the WirePlumber note above). Give the input group access instead.
+    # KERNELS matches both USB (0003:) and Bluetooth (0005:) devices.
+    KERNEL=="hidraw*", KERNELS=="*054C:05C4*|*054C:09CC*|*054C:0CE6*|*054C:0DF2*", MODE="0660", GROUP="input"
   '';
 
   # ---------------------------------------------------------------- servers
