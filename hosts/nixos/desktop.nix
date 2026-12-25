@@ -273,6 +273,10 @@ in
     # (see the WirePlumber note above). Give the input group access instead.
     # KERNELS matches both USB (0003:) and Bluetooth (0005:) devices.
     KERNEL=="hidraw*", KERNELS=="*054C:05C4*|*054C:09CC*|*054C:0CE6*|*054C:0DF2*", MODE="0660", GROUP="input"
+    # Same problem for uinput: Steam Input creates the virtual Xbox controller
+    # games see through it, so without access the overlay works but games
+    # get no controller.
+    KERNEL=="uinput", SUBSYSTEM=="misc", MODE="0660", GROUP="input"
   '';
 
   # ---------------------------------------------------------------- servers
