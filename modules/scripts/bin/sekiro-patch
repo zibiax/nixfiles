@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Patch a running Sekiro (under Proton) for a higher FPS limit and 21:9.
+
+A Linux-side replacement for "Sekiro FPS Unlock and More", whose Windows
+build can't find the game under Proton (it asks Wine for the game window's
+title and gets none). This writes the same patches straight into the game's
+memory through /proc/<pid>/mem. Patterns and values are from that tool's
+source (uberhalit/SekiroFpsUnlockAndMore, GameData.cs, MIT licensed).
+
+  sekiro-patch [--fps N] [--width W --height H] [--no-resolution] [--wait]
+  sekiro-patch --launch [options] -- COMMAND...   (Steam: see ~/bin/sekiro-launch)
+
+Needs ptrace access to the game: run it as an ancestor of the game (as
+~/bin/sekiro-launch does), as root, or with kernel.yama.ptrace_scope = 0.
+With the resolution patch, pick 1920x1080 in the game's graphics settings:
+that entry becomes W x H.
+"""
+import argparse
+import os
+import re
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+# fFrameTick: mov dword ptr [rbx+18], 1/60 (float); mov [rbx+270], r13
+PATTERN_FRAMELOCK = (b"\x88\x88\x3c\x4c\x89\xab", -1)
+PATTERN_FRAMELOCK_FUZZY = (rb"\xc7\x43.....\x4c\x89\xab", 3)
+# addss; shufps; sqrtps; mulss xmm, [rip+disp32]; comiss. The mulss operand
+# points into a float table; the value should be about half the frame rate.
+PATTERN_SPEED_FIX = (rb"\xf3\x0f\x58.\x0f\xc6.\x00\x0f\x51.\xf3\x0f\x59.(....)\x0f\x2f", 15)
+SPEED_FIX_VALUES = [15, 16, 16.6667, 18, 18.6875, 18.8516, 20, 24, 25, 27.5,
+                    30, 32, 38.5, 40, 48, 49.5, 50, 57.2958, 60, 64, 66.75, 67,
+                    78.8438, 80, 84, 90, 93.8, 100, 120, 127, 128, 130, 140,
+                    144, 150]
+# Resolution list entry 1920x1080 (followed by 2048x1152), overwritten with
+# the custom resolution.
+PATTERN_RES_DEFAULT = b"\x80\x07\x00\x00\x38\x04\x00\x00\x00\x08\x00\x00\x80\x04\x00\x00"
+# test ecx,ecx; je -> nop; nop; jmp: don't force 16:9 scaling.
+PATTERN_RES_SCALING = rb"\x85\xc9\x74.\x47\x8b......\x45..\x74"
+PATCH_RES_SCALING = b"\x90\x90\xeb"
+
+
+def find_game():
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                cmd = f.read().split(b"\0")[0]
+        except OSError:
+            continue
+        if cmd.lower().endswith(b"\\sekiro.exe"):
+            return int(pid)
+    return None
+
+
+def image_regions(pid):
+    """Readable mappings of sekiro.exe's image (loaded at 0x140000000)."""
+    regions = []
+    with open(f"/proc/{pid}/maps") as f:
+        for line in f:
+            addr, perms = line.split()[:2]
+            start, end = (int(x, 16) for x in addr.split("-"))
+            if 0x140000000 <= start < 0x150000000 and perms[0] == "r":
+                regions.append((start, end))
+    return regions
+
+
+class Game:
+    def __init__(self, pid):
+        self.pid = pid
+        self.mem = open(f"/proc/{pid}/mem", "r+b", buffering=0)
+        self.data = {}
+        for start, end in image_regions(pid):
+            try:
+                self.mem.seek(start)
+                self.data[start] = self.mem.read(end - start)
+            except OSError:
+                pass
+
+    def find(self, pattern, regex=False):
+        hits = []
+        for start, buf in self.data.items():
+            if regex:
+                hits += [(start + m.start(), m) for m in re.finditer(pattern, buf, re.S)]
+            else:
+                i = buf.find(pattern)
+                while i != -1:
+                    hits.append((start + i, None))
+                    i = buf.find(pattern, i + 1)
+        return hits
+
+    def read(self, addr, n):
+        self.mem.seek(addr)
+        return self.mem.read(n)
+
+    dry_run = False
+
+    def write(self, addr, data):
+        if self.dry_run:
+            print(f"  (dry run) would write {data.hex(' ')} at {addr:#x}, now {self.read(addr, len(data)).hex(' ')}")
+            return
+        self.mem.seek(addr)
+        self.mem.write(data)
+
+
+def one(hits, what):
+    if len(hits) != 1:
+        sys.exit(f"sekiro-patch: {what}: {len(hits)} matches, expected 1; game version not supported?")
+    return hits[0]
+
+
+def patch_fps(game, fps):
+    hits = game.find(PATTERN_FRAMELOCK[0])
+    if len(hits) == 1:
+        tick = hits[0][0] + PATTERN_FRAMELOCK[1]
+    else:
+        tick = one(game.find(PATTERN_FRAMELOCK_FUZZY[0], regex=True), "frame lock")[0] + PATTERN_FRAMELOCK_FUZZY[1]
+    old = struct.unpack("<f", game.read(tick, 4))[0]
+    if not 1 / 400 < old < 1 / 20:
+        sys.exit(f"sekiro-patch: frame tick at {tick:#x} is {old}, not a frame time")
+
+    addr, m = one(game.find(PATTERN_SPEED_FIX[0], regex=True), "speed fix")
+    disp_at = addr + PATTERN_SPEED_FIX[1]
+    insn_end = disp_at + 4  # disp32 is the instruction's last field
+    disp = struct.unpack("<i", game.read(disp_at, 4))[0]
+    table_entry = insn_end + disp
+    # Pick the table value closest to fps/2 and point the mulss at it. The
+    # table lies around the current entry; search near it.
+    want = min(SPEED_FIX_VALUES, key=lambda v: abs(fps / 2 - v))
+    lo = table_entry - 0x2000
+    near = game.read(lo, 0x4000)
+    candidates = [lo + i for i in range(0, len(near) - 3, 4)
+                  if abs(struct.unpack_from("<f", near, i)[0] - want) < 1e-3]
+    if not candidates:
+        sys.exit(f"sekiro-patch: speed fix value {want} not found near {table_entry:#x}")
+    target = min(candidates, key=lambda a: abs(a - table_entry))
+
+    game.write(tick, struct.pack("<f", 1 / fps))
+    game.write(disp_at, struct.pack("<i", target - insn_end))
+    print(f"fps: frame tick {tick:#x} {old:.6f} -> {1 / fps:.6f}; "
+          f"speed fix {struct.unpack('<f', game.read(table_entry, 4))[0]} -> {want} ({target:#x})")
+
+
+def patch_resolution(game, width, height):
+    res = game.find(PATTERN_RES_DEFAULT)
+    patched = struct.pack("<II", width, height) + PATTERN_RES_DEFAULT[8:]
+    if not res and len(game.find(patched)) == 1:
+        print("resolution: already patched")
+        return
+    res_addr = one(res, "resolution list")[0]
+    scale_addr = one(game.find(PATTERN_RES_SCALING, regex=True), "16:9 scaling")[0]
+    game.write(res_addr, struct.pack("<II", width, height))
+    game.write(scale_addr, PATCH_RES_SCALING)
+    print(f"resolution: 1920x1080 -> {width}x{height} ({res_addr:#x}), 16:9 scaling off ({scale_addr:#x})")
+
+
+def patch(args, pid):
+    # The exe is encrypted on disk (SteamStub) and decrypts itself at start:
+    # wait until the code is there.
+    for _ in range(60 if args.wait else 1):
+        game = Game(pid)
+        if game.find(PATTERN_SPEED_FIX[0], regex=True):
+            break
+        time.sleep(1)
+    patch_fps(game, args.fps)
+    if not args.no_resolution:
+        patch_resolution(game, args.width, args.height)
+
+
+def launch(args):
+    """Start the game as our child and patch it. Being its ancestor gives
+    ptrace access with kernel.yama.ptrace_scope = 1, no root needed."""
+    log = open(os.path.expanduser("~/.cache/sekiro-patch.log"), "w", buffering=1)
+    sys.stdout = sys.stderr = log
+    child = subprocess.Popen(args.command)
+
+    def worker():
+        try:
+            pid = None
+            while pid is None and child.poll() is None:
+                time.sleep(1)
+                pid = find_game()
+            if pid is not None:
+                time.sleep(5)  # let the game finish starting
+                patch(args, pid)
+        except (Exception, SystemExit) as e:
+            print(f"sekiro-patch: {e}")
+
+    threading.Thread(target=worker, daemon=True).start()
+    sys.exit(child.wait())
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--fps", type=int, default=165)
+    ap.add_argument("--width", type=int, default=3440)
+    ap.add_argument("--height", type=int, default=1440)
+    ap.add_argument("--no-resolution", action="store_true")
+    ap.add_argument("--wait", action="store_true", help="wait for the game to start")
+    ap.add_argument("--dry-run", action="store_true", help="find everything, write nothing")
+    ap.add_argument("--launch", action="store_true",
+                    help="run COMMAND (Steam's %%command%%) and patch the game it starts")
+    ap.add_argument("command", nargs="*", help="with --launch: the command, after --")
+    args = ap.parse_args()
+    Game.dry_run = args.dry_run
+    if not 30 <= args.fps <= 300:
+        sys.exit("sekiro-patch: --fps must be 30-300")
+    if args.launch:
+        args.wait = True
+        launch(args)
+
+    pid = find_game()
+    while args.wait and pid is None:
+        time.sleep(1)
+        pid = find_game()
+    if pid is None:
+        sys.exit("sekiro-patch: sekiro.exe isn't running")
+    patch(args, pid)
+
+
+if __name__ == "__main__":
+    main()

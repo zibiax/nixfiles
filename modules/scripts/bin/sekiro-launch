@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Start Sekiro and patch it for 165 FPS and 21:9 with ~/bin/sekiro-patch.
+# The game renders at 2580x1080 (75% of 3440x1440) and gamescope upscales it
+# to the screen with FSR. In game, gamescope switches the upscaler: Super+U
+# FSR, Super+Y NVIDIA Image Scaling (NIS), Super+I sharper (Super+O, softer,
+# is taken by Hyprland). In Settings -> Graphics pick 1920x1080: the patch
+# turns that entry into 2580x1080. Log: ~/.cache/sekiro-patch.log
+#
+# Steam launch options for Sekiro:
+#   WINEDLLOVERRIDES="dinput8=n,b" ~/bin/sekiro-launch %command%
+#
+# The patcher starts the game itself: it has to be the game's ancestor to
+# write its memory (kernel.yama.ptrace_scope = 1). The Windows "Sekiro FPS
+# Unlock and More" can't be used: under Proton it never finds the game's
+# window, so it never patches.
+#
+# No gamescope: set SEKIRO_GAMESCOPE=0. Hyprland then fullscreens the game
+# window (rule "sekiro-fullscreen"); pass --width 3440 --height 1440 instead.
+
+render_w=2580 render_h=1080   # what the game draws
+out_w=3440 out_h=1440 hz=165  # the monitor
+
+patch=(python3 "$(dirname "$(readlink -f "$0")")/sekiro-patch" --launch --fps "$hz")
+gamescope=$(command -v gamescope || echo /run/current-system/sw/bin/gamescope)
+
+if [[ ${SEKIRO_GAMESCOPE:-1} != 0 && -x $gamescope ]]; then
+  exec "${patch[@]}" --width "$render_w" --height "$render_h" -- \
+    "$gamescope" -w "$render_w" -h "$render_h" -W "$out_w" -H "$out_h" -r "$hz" \
+      -f -F fsr --immediate-flips --force-grab-cursor -- "$@"
+fi
+exec "${patch[@]}" --width "$out_w" --height "$out_h" -- "$@"

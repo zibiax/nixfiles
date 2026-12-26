@@ -251,6 +251,7 @@ in
     lazydocker
     fastfetch
     gh
+    kubectl
     glab
     git-crypt
     mc

@@ -256,6 +256,27 @@ hl.window_rule({
     content = "game", -- gets VRR in fullscreen, see misc.vrr
 })
 
+-- Sekiro (see ~/bin/sekiro-launch): a game window of another size than the
+-- game renders at shows white, and Hyprland tiled it, so fullscreen it.
+-- Fullscreen is only applied when the window maps. The game's title is still
+-- empty then, while the FPS unlocker (same class) already has its title, so
+-- "^$" picks only the game.
+hl.window_rule({
+    name = "sekiro-fullscreen",
+    match = { class = "^(steam_app_814380)$", title = "^$" },
+    fullscreen = true,
+})
+
+-- Games in gamescope (Sekiro, see ~/bin/sekiro-launch): gamescope scales
+-- the game to its own fullscreen window; treat that window like a game.
+hl.window_rule({
+    name = "gamescope-game",
+    match = { class = "^(gamescope)$" },
+    monitor = "DP-1",
+    immediate = true,
+    content = "game",
+})
+
 -- Fortnite runs through the Epic launcher's Proton, not as steam_app_*.
 hl.window_rule({
     name = "fortnite-game",

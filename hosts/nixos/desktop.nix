@@ -220,6 +220,9 @@ in
     remotePlay.openFirewall = true;
     gamescopeSession.enable = true;
     extraCompatPackages = with pkgs; [ proton-ge-bin ];
+    # Launch-option wrappers run inside Steam's FHS sandbox, which can't see
+    # /etc/profiles; ~/bin/sekiro-launch starts a tool with protontricks-launch.
+    extraPackages = with pkgs; [ protontricks ];
   };
   programs.gamemode.enable = true;
   programs.gamescope.enable = true;
