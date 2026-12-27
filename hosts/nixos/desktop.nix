@@ -40,8 +40,10 @@ in
   ];
 
   networking.hostName = "martin-linux";
-  # Cloudflare DNS for every connection, instead of what DHCP/the router hands out.
-  networking.networkmanager.settings."global-dns-domain-*".servers = "1.1.1.1,1.0.0.1";
+  # Pi-hole on the Raspberry Pi for every connection, instead of what the
+  # router hands out (it can't be set to hand out Pi-hole). glibc asks the
+  # servers in order, so Cloudflare is only used when the Pi doesn't answer.
+  networking.networkmanager.settings."global-dns-domain-*".servers = "192.168.0.60,1.1.1.1";
 
   # ---------------------------------------------------------------- boot
   # Secure Boot via Lanzaboote: it installs systemd-boot itself and signs it
