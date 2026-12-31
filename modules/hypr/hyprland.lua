@@ -414,6 +414,14 @@ hl.bind("SUPER + section", hl.dsp.workspace.toggle_special("scratchpad"))
 -- Lock screen
 hl.bind("CTRL + ALT + L", hl.dsp.exec_cmd("hyprlock"))
 
+-- While the screen is off (and for 2s after it wakes), every key is swallowed,
+-- so the key that wakes it doesn't type into a window. hypridle enters this
+-- submap when it turns the screen off and resets it on resume
+-- (hypridle.conf). The mouse still works; a reload also resets it.
+hl.define_submap("screen-off", function()
+    hl.bind("catchall", hl.dsp.no_op())
+end)
+
 -- Focus movement
 hl.bind("SUPER + H", hl.dsp.focus({ direction = "left" }))
 hl.bind("SUPER + L", hl.dsp.focus({ direction = "right" }))
